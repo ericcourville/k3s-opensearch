@@ -1,0 +1,92 @@
+# OpenSearch values.yaml — single-node homelab deployment for a 3-node k3s
+# cluster where each VM has ~4GB RAM / 2 vCPU.
+#
+# Chart: opensearch-project/opensearch
+# Docs:  https://github.com/opensearch-project/helm-charts/tree/main/charts/opensearch
+
+# --- Cluster topology: one node, no clustering overhead ---
+clusterName: "opensearch-cluster"
+nodeGroup: "master"
+singleNode: true
+replicas: 1
+
+# Discovery vars are ignored when singleNode is true, but harmless to leave.
+discoveryOverride: ""
+
+# --- JVM heap: keep small and explicit. Rule of thumb is heap = ~50% of the
+# pod's memory limit, capped well under the node's total RAM. ---
+extraEnvs:
+  - name: OPENSEARCH_JAVA_OPTS
+    value: "-Xms1g -Xmx1g"
+
+# --- Resource requests/limits: leaves headroom for k3s system pods,
+# Fluent Bit, Traefik, etc. on a 4GB node. ---
+resources:
+  requests:
+    cpu: "500m"
+    memory: "1536Mi"
+  limits:
+    cpu: "1500m"
+    memory: "2Gi"
+
+# --- Storage: local-path-provisioner, single replica so no ReadWriteMany
+# needed. Adjust size to taste — 10Gi is comfortable for low-volume homelab
+# log ingestion for a while. ---
+persistence:
+  enabled: true
+  storageClass: "local-path"
+  accessModes:
+    - ReadWriteOnce
+  size: 10Gi
+
+# --- Security plugin: DISABLED for homelab simplicity. This means no TLS,
+# no auth, on the OpenSearch transport/HTTP layer. Fine for a private
+# 192.168.122.0/24 libvirt network with no external exposure.
+#
+# TO RE-ENABLE LATER: remove this config block entirely, let the chart use
+# its default demo certs, then immediately change the default admin
+# password (see chart README "Setting up Admin Password"), or supply your
+# own certs via the securityConfig section.
+config:
+  opensearch.yml: |
+    plugins.security.disabled: true
+
+# --- Single-node friendly settings ---
+opensearchJavaOpts: "-Xms1g -Xmx1g"
+
+# Don't wait for a multi-node quorum that will never form.
+clusterHealthCheckParams: "wait_for_status=yellow&timeout=1m"
+
+# --- Disable the sysctl init container if your k3s nodes already have
+# vm.max_map_count set high enough (see runbook step 0). If you didn't set
+# it on the hosts, leave this as default (true) so the chart's init
+# container attempts it — note it needs privileged access to succeed. ---
+sysctlInit:
+  enabled: true
+
+# --- Probe tuning: single small node, first start can be slow while it
+# initializes the data directory on local-path storage. ---
+startupProbe:
+  tcpSocket:
+    port: 9200
+  periodSeconds: 10
+  failureThreshold: 30
+
+readinessProbe:
+  tcpSocket:
+    port: 9200
+  periodSeconds: 5
+
+livenessProbe:
+  tcpSocket:
+    port: 9200
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 10
+
+# Keep it simple — no ingress here, Dashboards is the thing we expose.
+ingress:
+  enabled: false
+
+service:
+  type: ClusterIP

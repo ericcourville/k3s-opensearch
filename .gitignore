@@ -1,0 +1,20 @@
+# Secrets / credentials — never commit these
+*.key
+*.crt
+*.pem
+secrets.yaml
+*-secret.yaml
+.env
+
+# Helm
+charts/
+*.tgz
+
+# Local editor/OS cruft
+.DS_Store
+*.swp
+.vscode/
+.idea/
+
+# kubeconfig if you ever copy one into this repo by mistake
+kubeconfig*

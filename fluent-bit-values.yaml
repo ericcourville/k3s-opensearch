@@ -1,0 +1,66 @@
+# Fluent Bit values.yaml — lightweight log shipper as a DaemonSet across all
+# 3 k3s nodes, forwarding container logs into OpenSearch.
+#
+# Chart: fluent/fluent-bit
+# Docs:  https://github.com/fluent/helm-charts/tree/main/charts/fluent-bit
+
+resources:
+  requests:
+    cpu: "50m"
+    memory: "64Mi"
+  limits:
+    cpu: "200m"
+    memory: "128Mi"
+
+config:
+  service: |
+    [SERVICE]
+        Daemon Off
+        Flush 5
+        Log_Level info
+        Parsers_File parsers.conf
+        HTTP_Server On
+        HTTP_Listen 0.0.0.0
+        HTTP_Port 2020
+
+  inputs: |
+    [INPUT]
+        Name tail
+        Path /var/log/containers/*.log
+        Parser containerd
+        Tag kube.*
+        Mem_Buf_Limit 10MB
+        Skip_Long_Lines On
+        Refresh_Interval 10
+
+  filters: |
+    [FILTER]
+        Name kubernetes
+        Match kube.*
+        Kube_URL https://kubernetes.default.svc:443
+        Merge_Log On
+        Keep_Log Off
+        K8S-Logging.Parser On
+        K8S-Logging.Exclude On
+
+  outputs: |
+    [OUTPUT]
+        Name opensearch
+        Match kube.*
+        Host opensearch-cluster-master
+        Port 9200
+        Index k3s-logs
+        Suppress_Type_Name On
+        tls Off
+        HTTP_User dummy
+        HTTP_Passwd dummy
+
+  customParsers: |
+    [PARSER]
+        Name containerd
+        Format regex
+        Regex ^(?<time>[^ ]+) (?<stream>stdout|stderr) (?<logtag>[^ ]*) (?<log>.*)$
+        Time_Key time
+        Time_Format %Y-%m-%dT%H:%M:%S.%L%z
+
+# DaemonSet by default in this chart — one pod per node, exactly what we want.
