@@ -1,5 +1,8 @@
 # OpenSearch values.yaml — single-node homelab deployment for a 3-node k3s
-# cluster where each VM has ~4GB RAM / 2 vCPU.
+# cluster where each VM ACTUALLY has ~1.9GB RAM / 2 vCPU (confirmed via
+# `free -h` on the running VMs — smaller than originally assumed). Sized to
+# fit on an agent node after k3s's own kubelet/containerd/kube-proxy
+# overhead (~450-500MB idle).
 #
 # Chart: opensearch-project/opensearch
 # Docs:  https://github.com/opensearch-project/helm-charts/tree/main/charts/opensearch
@@ -17,21 +20,19 @@ discoveryOverride: ""
 # pod's memory limit, capped well under the node's total RAM. ---
 extraEnvs:
   - name: OPENSEARCH_JAVA_OPTS
-    value: "-Xms1g -Xmx1g"
+    value: "-Xms512m -Xmx512m"
 
-# --- Resource requests/limits: leaves headroom for k3s system pods,
-# Fluent Bit, Traefik, etc. on a 4GB node. ---
+# --- Resource requests/limits: sized for a real 1.9GB agent node. ---
 resources:
   requests:
-    cpu: "500m"
-    memory: "1536Mi"
+    cpu: "300m"
+    memory: "768Mi"
   limits:
-    cpu: "1500m"
-    memory: "2Gi"
+    cpu: "1000m"
+    memory: "1024Mi"
 
 # --- Storage: local-path-provisioner, single replica so no ReadWriteMany
-# needed. Adjust size to taste — 10Gi is comfortable for low-volume homelab
-# log ingestion for a while. ---
+# needed. ---
 persistence:
   enabled: true
   storageClass: "local-path"
@@ -39,38 +40,25 @@ persistence:
     - ReadWriteOnce
   size: 10Gi
 
-# --- Security plugin: DISABLED for homelab simplicity. This means no TLS,
-# no auth, on the OpenSearch transport/HTTP layer. Fine for a private
-# 192.168.122.0/24 libvirt network with no external exposure.
-#
-# TO RE-ENABLE LATER: remove this config block entirely, let the chart use
-# its default demo certs, then immediately change the default admin
-# password (see chart README "Setting up Admin Password"), or supply your
-# own certs via the securityConfig section.
+# --- Security plugin: DISABLED for homelab simplicity. ---
 config:
   opensearch.yml: |
     plugins.security.disabled: true
 
 # --- Single-node friendly settings ---
-opensearchJavaOpts: "-Xms1g -Xmx1g"
+opensearchJavaOpts: "-Xms512m -Xmx512m"
 
-# Don't wait for a multi-node quorum that will never form.
 clusterHealthCheckParams: "wait_for_status=yellow&timeout=1m"
 
-# --- Disable the sysctl init container if your k3s nodes already have
-# vm.max_map_count set high enough (see runbook step 0). If you didn't set
-# it on the hosts, leave this as default (true) so the chart's init
-# container attempts it — note it needs privileged access to succeed. ---
 sysctlInit:
   enabled: true
 
-# --- Probe tuning: single small node, first start can be slow while it
-# initializes the data directory on local-path storage. ---
+# --- Probe tuning: more patient given constrained CPU. ---
 startupProbe:
   tcpSocket:
     port: 9200
   periodSeconds: 10
-  failureThreshold: 30
+  failureThreshold: 45
 
 readinessProbe:
   tcpSocket:
@@ -84,7 +72,6 @@ livenessProbe:
   timeoutSeconds: 5
   failureThreshold: 10
 
-# Keep it simple — no ingress here, Dashboards is the thing we expose.
 ingress:
   enabled: false
 
