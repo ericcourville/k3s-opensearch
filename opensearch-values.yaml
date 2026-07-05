@@ -76,4 +76,5 @@ ingress:
   enabled: false
 
 service:
-  type: ClusterIP
+  type: NodePort
+  nodePort: 30920

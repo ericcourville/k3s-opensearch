@@ -1,16 +1,25 @@
-# Fluent Bit values.yaml — lightweight log shipper as a DaemonSet across all
-# 3 k3s nodes, forwarding container logs into OpenSearch.
-#
-# Chart: fluent/fluent-bit
-# Docs:  https://github.com/fluent/helm-charts/tree/main/charts/fluent-bit
-
 resources:
   requests:
-    cpu: "50m"
-    memory: "64Mi"
+    cpu: "30m"
+    memory: "48Mi"
   limits:
-    cpu: "200m"
+    cpu: "150m"
     memory: "128Mi"
+
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+
+extraVolumes:
+  - name: journal
+    hostPath:
+      path: /var/log/journal
+
+extraVolumeMounts:
+  - name: journal
+    mountPath: /var/log/journal
+    readOnly: true
 
 config:
   service: |
@@ -32,6 +41,13 @@ config:
         Mem_Buf_Limit 10MB
         Skip_Long_Lines On
         Refresh_Interval 10
+
+    [INPUT]
+        Name systemd
+        Tag host.*
+        Path /var/log/journal
+        Read_From_Tail On
+        Strip_Underscores On
 
   filters: |
     [FILTER]
@@ -55,6 +71,17 @@ config:
         HTTP_User dummy
         HTTP_Passwd dummy
 
+    [OUTPUT]
+        Name opensearch
+        Match host.*
+        Host opensearch-cluster-master
+        Port 9200
+        Index k3s-host-logs
+        Suppress_Type_Name On
+        tls Off
+        HTTP_User dummy
+        HTTP_Passwd dummy
+
   customParsers: |
     [PARSER]
         Name containerd
@@ -62,5 +89,3 @@ config:
         Regex ^(?<time>[^ ]+) (?<stream>stdout|stderr) (?<logtag>[^ ]*) (?<log>.*)$
         Time_Key time
         Time_Format %Y-%m-%dT%H:%M:%S.%L%z
-
-# DaemonSet by default in this chart — one pod per node, exactly what we want.
