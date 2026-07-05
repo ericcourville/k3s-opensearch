@@ -1,33 +1,20 @@
-# OpenSearch Dashboards values.yaml — points at the single-node OpenSearch
-# service, exposed through Traefik ingress.
-#
-# Chart: opensearch-project/opensearch-dashboards
-# Docs:  https://github.com/opensearch-project/helm-charts/tree/main/charts/opensearch-dashboards
-
 replicaCount: 1
 
-# Must match <fullname>-<nodeGroup> of the opensearch release, i.e.
-# "opensearch-cluster-master" if you used the release name "opensearch"
-# with clusterName/nodeGroup as set in opensearch-values.yaml. Verify with:
-#   kubectl -n logging get svc
 opensearchHosts: "http://opensearch-cluster-master:9200"
 
 resources:
   requests:
     cpu: "100m"
-    memory: "256Mi"
+    memory: "200Mi"
   limits:
     cpu: "500m"
-    memory: "512Mi"
+    memory: "400Mi"
 
-# Security plugin is disabled on the OpenSearch side, so Dashboards also
-# needs to not expect it.
 config:
   opensearch_dashboards.yml: |
+    opensearch_security.enabled: false
     opensearch.ssl.verificationMode: none
-    opensearch_security.multitenancy.enabled: false
 
-# --- Traefik ingress (k3s's built-in ingress controller) ---
 ingress:
   enabled: true
   ingressClassName: "traefik"
@@ -36,7 +23,9 @@ ingress:
     - host: "opensearch.home.arpa"
       paths:
         - path: /
-          pathType: Prefix
+          backend:
+            serviceName: "opensearch-dashboards"
+            servicePort: 5601
   tls: []
 
 service:
